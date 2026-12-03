@@ -312,6 +312,12 @@ footer .in{padding-block:22px calc(28px + env(safe-area-inset-bottom,0px));displ
 .star{min-width:44px;min-height:44px}
 .pnc{white-space:nowrap;gap:2px}
 @media (max-width:360px){.pnav{gap:4px}.pnc{font-size:12px}}
+
+/* Nutri-Score en couleur (2457) */
+.ns{display:inline-flex;align-items:center;gap:2px;margin-top:4px;vertical-align:middle}
+.ns i{display:inline-block;width:12px;height:14px;border-radius:3px;font:700 12px/18px system-ui,sans-serif;font-style:normal;color:#fff;text-align:center;opacity:.35}
+.ns i.on{width:18px;height:18px;opacity:1}
+.ns-a{background:#038141}.ns-b{background:#85bb2f}.ns-c{background:#fecb02;color:#3a2f00!important}.ns-d{background:#ee8100}.ns-e{background:#e63e11}
 </style>
 </head>
 <body>
@@ -616,7 +622,9 @@ function renderGuide(){
 // ---------- Data ----------
 var API="https://world.openfoodfacts.org", SEARCH="https://search.openfoodfacts.org/search";
 function brand(x){return (Array.isArray(x.brands)?x.brands.join(", "):(x.brands||"")).replace(/(^|, )[a-z]{2}:/g,"$1").replace(/-/g," ")}
-var FIELDS="code,product_name,product_name_fr,product_name_nl,product_name_en,product_name_es,product_name_pt,product_name_de,product_name_ar,product_name_tr,product_name_ru,brands,image_front_small_url,image_front_url,labels_tags,additives_tags,ingredients_text,ingredients_text_fr,ingredients_text_en,categories_tags";
+var FIELDS="code,product_name,product_name_fr,product_name_nl,product_name_en,product_name_es,product_name_pt,product_name_de,product_name_ar,product_name_tr,product_name_ru,brands,image_front_small_url,image_front_url,labels_tags,additives_tags,ingredients_text,ingredients_text_fr,ingredients_text_en,categories_tags,nutriscore_grade";
+// Nutri-Score en couleur (fiche HS-THERMO-NOTE 2457, 03/12/2026) : affichage seul, rien si la note manque
+function nsHTML(g){g=String(g||"").toLowerCase();if(!/^[a-e]$/.test(g))return "";return '<span class="ns" role="img" aria-label="Nutri-Score '+g.toUpperCase()+'" title="Nutri-Score '+g.toUpperCase()+'">'+"abcde".split("").map(function(l){return '<i class="ns-'+l+(l===g?" on":"")+'">'+(l===g?l.toUpperCase():"")+"</i>"}).join("")+"</span>"}
 function getJSON(u){return fetch(u).then(function(r){if(!r.ok)throw new Error("http "+r.status);return r.json()})}
 function pname(p){return p["product_name_"+L]||p.product_name_fr||p.product_name||p.product_name_en||p.code}
 function msg(s){$("msg").textContent=s||""}
@@ -690,7 +698,7 @@ function render(p,r){
   if(r.halal)flags='<div class="flag"><code class="ok">'+esc(t("label"))+'</code><p>'+esc(r.certTag.replace(/^[a-z]{2}:/,"").replace(/-/g," "))+'</p></div>'+flags;
   var img=p.image_front_url||img400(p.image_front_small_url);
   $("out").innerHTML=prodNav(p.code)+'<article class="answer"><div class="banner '+key+'"><span class="sig"><svg viewBox="0 0 24 24">'+ICON[key]+'</svg></span><div class="btxt"><strong>'+esc(t("s_"+r.status))+'</strong><span>'+esc(t("e_"+r.status))+'</span></div></div>'+
-   '<div class="prod">'+(img?'<button type="button" class="zoom" data-zoom="'+esc(imgFull(img))+'"><img src="'+esc(img)+'" alt=""><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M8.5 11h5M11 8.5v5"/></svg></span></button>':"")+'<div style="min-width:0"><h2>'+esc(pname(p))+'</h2><div class="meta">'+esc(brand(p)+(p.code?" · "+p.code:""))+'</div></div></div>'+
+   '<div class="prod">'+(img?'<button type="button" class="zoom" data-zoom="'+esc(imgFull(img))+'"><img src="'+esc(img)+'" alt=""><span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M8.5 11h5M11 8.5v5"/></svg></span></button>':"")+'<div style="min-width:0"><h2>'+esc(pname(p))+'</h2><div class="meta">'+esc(brand(p)+(p.code?" · "+p.code:""))+'</div>'+nsHTML(p.nutriscore_grade)+'</div></div>'+
    '<div class="ocw" id="ocP"></div>'+(flags?'<div class="flags">'+flags+'</div>':"")+
    helpHTML(p.code)+
    '<div class="acts"><span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn solid" id="share">'+esc(t("share"))+'</button><a class="btn wa" id="waP" target="_blank" rel="noopener" href="'+wa(pname(p)+" — "+t("s_"+r.status)+" :",SHR+"p/"+p.code)+'"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.2-.2-.5-.3z"/></svg>'+esc(t("wa"))+'</a><button type="button" class="btn" id="follow">'+esc(watched(p.code)?t("following"):t("follow"))+'</button></span><a class="src" href="https://world.openfoodfacts.org/product/'+esc(p.code)+'" target="_blank" rel="noopener">'+esc(t("source"))+' · Open Food Facts</a></div></article>';
@@ -1091,7 +1099,7 @@ function findCity(q){
 var CERTS=null, certSel=null;
 function region(cc){try{return new Intl.DisplayNames([L],{type:"region"}).of(cc)||cc}catch(e){return cc}}
 function certOf(p){ if(!CERTS)return null; var tags=p.labels_tags||[]; for(var i=0;i<CERTS.list.length;i++){var c=CERTS.list[i]; if(c.tags.some(function(x){return tags.indexOf(x)>=0}))return c} return null }
-function tileHTML(x){return '<button type="button" class="tile" data-code="'+esc(x.code)+'"><span class="ph"><img loading="lazy" src="'+esc(img400(x.image_front_small_url))+'" alt=""></span><span class="tag">'+esc(t("s_ok"))+'</span><b>'+esc(pname(x))+'</b><small>'+esc(brand(x))+'</small></button>'}
+function tileHTML(x){return '<button type="button" class="tile" data-code="'+esc(x.code)+'"><span class="ph"><img loading="lazy" src="'+esc(img400(x.image_front_small_url))+'" alt=""></span><span class="tag">'+esc(t("s_ok"))+'</span><b>'+esc(pname(x))+'</b><small>'+esc(brand(x))+'</small>'+nsHTML(x.nutriscore_grade)+'</button>'}
 function renderCerts(){
   if(!CERTS)return; var list=CERTS.list.filter(function(c){return c.count>0}); $("certBox").hidden=!list.length;
   $("certs").innerHTML=list.map(function(c){return '<button type="button" class="certc" data-cert="'+c.id+'" aria-pressed="'+(c.id===certSel)+'"><i>'+c.count+'</i><b>'+esc(c.name)+'</b><span>'+esc(region(c.country))+'</span></button>'}).join("");
@@ -1126,7 +1134,7 @@ function loadShelf(k){
   if(!SHELFDATA)$("grid").innerHTML=new Array(9).join('<div class="skel"></div>');
   shelfData().then(function(j){
     var list=(j.shelves&&j.shelves[k])||[];
-    $("grid").innerHTML=list.length?list.map(function(x){return '<button type="button" class="tile" data-code="'+esc(x.code)+'"><span class="ph"><img loading="lazy" src="'+esc(img400(x.image_front_small_url))+'" alt=""></span><span class="tag">'+esc(t("s_ok"))+'</span><b>'+esc(pname(x))+'</b><small>'+esc(brand(x))+'</small></button>'}).join(""):'<p class="src">'+esc(t("empty"))+'</p>';
+    $("grid").innerHTML=list.length?list.map(function(x){return '<button type="button" class="tile" data-code="'+esc(x.code)+'"><span class="ph"><img loading="lazy" src="'+esc(img400(x.image_front_small_url))+'" alt=""></span><span class="tag">'+esc(t("s_ok"))+'</span><b>'+esc(pname(x))+'</b><small>'+esc(brand(x))+'</small>'+nsHTML(x.nutriscore_grade)+'</button>'}).join(""):'<p class="src">'+esc(t("empty"))+'</p>';
   }).catch(function(){ $("grid").innerHTML='<p class="src">'+esc(t("empty"))+'</p>' });
 }
 
