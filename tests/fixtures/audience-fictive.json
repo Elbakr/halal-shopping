@@ -1,0 +1,8 @@
+{"note": "Données FICTIVES pour les tests.",
+ "jours": [
+  {"day": "2030-01-10", "visiteurs": 3, "recherches": 1, "contributions": 0},
+  {"day": "2030-01-09", "visiteurs": 1, "recherches": 0, "contributions": 1},
+  {"day": "2030-01-08", "visiteurs": 0, "recherches": 0, "contributions": 0},
+  {"day": "2030-01-05", "visiteurs": 2, "recherches": 4, "contributions": 2},
+  {"day": "2030-01-01", "visiteurs": 5, "recherches": 2, "contributions": 0}
+ ]}

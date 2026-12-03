@@ -1,0 +1,7 @@
+{"total": 5, "non_envoyes": 1, "lignes": [
+ {"ref": "fiche/0001", "sujet": "[historique] Boucherie fictive A", "envoye": "2030-01-01 10:00", "essais": 1, "erreur": "", "texte": null},
+ {"ref": "test/0002", "sujet": "Essai", "envoye": "2030-01-02 10:00", "essais": 1, "erreur": "", "texte": null},
+ {"ref": "fiche/0003", "sujet": "Nouveau commerce fictif <b>B</b>", "envoye": "", "essais": 2, "erreur": "délai", "texte": null},
+ {"ref": "fiche/0004", "sujet": "[historique] Restaurant fictif C", "envoye": "2030-01-03 10:00", "essais": 1, "erreur": "", "texte": null},
+ {"ref": "produit/0005", "sujet": "Produit fictif D", "envoye": "2030-01-04 10:00", "essais": 1, "erreur": "", "texte": null}
+]}
