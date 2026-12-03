@@ -1,0 +1,14 @@
+{
+ "verdict": "VERT",
+ "ecrans": 28,
+ "rouges": 0,
+ "nouveaux": [],
+ "connus": [],
+ "gueris": [],
+ "passages": 1,
+ "heure": "2026-12-03T09:42:12Z",
+ "etape": "apres",
+ "code": 0,
+ "sha": "27769f94148052bea871389391dceafc9868e374",
+ "run": "https://github.com/Elbakr/halal-shopping/actions/runs/47078160744"
+}
