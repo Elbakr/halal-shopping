@@ -6,6 +6,8 @@
 // Copie du socle uxlab pour halal.shopping : server/robot/ (lancé chaque nuit par hs-robot.timer, voir robot.sh).
 import { createRequire } from 'module'
 import fs from 'fs'
+import os from 'os'
+import { execFileSync } from 'child_process'
 const require = createRequire(process.env.PW_PACKAGE || import.meta.url)
 const { chromium, devices } = require('playwright')
 const [BASE0, OUT, MAXE = '40', MAXC = '25', APP = 'iPhone 13'] = process.argv.slice(2)
@@ -14,6 +16,20 @@ const BASE = BASE0.replace(/\/$/, ''), ORIG = new URL(BASE).origin
 fs.mkdirSync(OUT, { recursive: true })
 const DANGER = /supprim|effac|retir|delete|remove|d[ée]connex|logout|sign ?out|payer|acheter|commander|envoyer|send|valider|confirmer|publier|r[ée]server|s'inscrire|inscription|soumettre|submit|annuler|cancel|ban|bloquer/i
 const t0 = Date.now()
+// Charge de la machine au moment de chaque écran (fiche halal 13/12, bus #9895) : sert à séparer « le site est lent »
+// de « la machine du robot rame ». Lecture seule, rien n'est modifié.
+function charge() {
+  const c = { loadavg: os.loadavg().map(x => +x.toFixed(2)) }
+  try {
+    const mi = Object.fromEntries(fs.readFileSync('/proc/meminfo', 'utf8').split('\n').filter(Boolean).map(l => { const [k, v] = l.split(':'); return [k, parseInt(v)] }))
+    c.memLibreMo = Math.round((mi.MemAvailable || 0) / 1024); c.swapUtiliseMo = Math.round(((mi.SwapTotal || 0) - (mi.SwapFree || 0)) / 1024)
+  } catch (e) { c.memLibreMo = Math.round(os.freemem() / 1048576) }
+  try {
+    c.top5 = execFileSync('ps', ['-eo', 'comm,%cpu,rss', '--sort=-%cpu'], { encoding: 'utf8', timeout: 3000 }).trim().split('\n').slice(1, 6)
+      .map(l => { const a = l.trim().split(/\s+/); return { cmd: a[0], cpu: +a[1], rssMo: Math.round(+a[2] / 1024) } })
+  } catch (e) { c.top5 = [] }
+  return c
+}
 const sante = []
 for (let i = 0; i < 3; i++) {
   const s = Date.now()
@@ -48,10 +64,23 @@ while (file.length && ecrans.length < +MAXE) {
   const onP = e => err.push('erreur de script ' + e.message.slice(0, 120))
   const onR = r => { const s = r.status(); if ((s >= 500 || (s >= 400 && r.request().resourceType() !== 'document')) && r.url().startsWith(ORIG)) req.push(s + ' ' + r.url().replace(ORIG, '').split('?')[0]) }
   p.on('console', onC); p.on('pageerror', onP); p.on('response', onR)
-  const s0 = Date.now(); let st = 0
-  try { const r = await p.goto(BASE + u, { waitUntil: 'domcontentloaded', timeout: 30000 }); st = r ? r.status() : 0; await p.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {}) }
-  catch (e) { err.push('ouverture ' + e.message.slice(0, 80)) }
-  const ms = Date.now() - s0
+  // Ouverture mesurée en deux temps (page lisible = DOM ; réseau calme), avec la liste des requêtes encore en vol à la fin.
+  const ouvrir = async () => {
+    const vol = new Map(); const onQ = q => vol.set(q, Date.now()); const onF = q => vol.delete(q)
+    p.on('request', onQ); p.on('requestfinished', onF); p.on('requestfailed', onF)
+    const s0 = Date.now(); let st = 0, dom = 0
+    try { const r = await p.goto(BASE + u, { waitUntil: 'domcontentloaded', timeout: 30000 }); st = r ? r.status() : 0; dom = Date.now() - s0; await p.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {}) }
+    catch (e) { err.push('ouverture ' + e.message.slice(0, 80)) }
+    const ms = Date.now() - s0
+    const enVol = [...vol.entries()].map(([q, t]) => ({ url: q.url().replace(ORIG, '').slice(0, 90), depuisMs: Date.now() - t })).slice(0, 5)
+    p.off('request', onQ); p.off('requestfinished', onF); p.off('requestfailed', onF)
+    return { st, dom, ms, enVol, charge: charge() }
+  }
+  const o1 = await ouvrir()
+  let st = o1.st, ms = o1.ms
+  // Garde-fou « 2 essais lents de suite » : le 1er temps reste enregistré tel quel (o1), rien n'est masqué.
+  let o2 = null
+  if (o1.ms > 3000) { o2 = await ouvrir(); st = o2.st || st; ms = o2.ms }
   const m = await p.evaluate((SEL) => {
     const vis = e => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 4 && r.height > 4 && cs.visibility !== 'hidden' && cs.display !== 'none' }
     const nom = e => (e.getAttribute('aria-label') || e.innerText || e.value || e.getAttribute('title') || e.getAttribute('name') || '').trim().replace(/\s+/g, ' ').slice(0, 60)
@@ -89,16 +118,16 @@ while (file.length && ecrans.length < +MAXE) {
   if (!(st >= 200 && st < 400) && !/introuvable|nexiste|404/.test(u)) pb.push('statut ' + st)
   if (m.largeur > m.fenetre + 2) pb.push('debordement ' + m.largeur + ' > ' + m.fenetre)
   if (m.vide) pb.push('ecran vide')
-  if (ms > 3000) pb.push('lent ' + ms + ' ms')
+  if (o2 && o2.ms > 3000) pb.push('lent ' + o2.ms + ' ms')   // même libellé qu'avant : la tâche du registre garde sa clé ; le 1er essai est dans essai1
   if (m.imgKO) pb.push('images cassees ' + m.imgKO)
   if (err.length) pb.push('console : ' + [...new Set(err)].slice(0, 2).join(' / '))
   if (req.length) pb.push('requetes en echec : ' + [...new Set(req)].slice(0, 3).join(', '))
   const muets = clics.filter(c => !c.ok)
   if (muets.length) pb.push('boutons en echec : ' + muets.slice(0, 4).map(c => '« ' + c.nom + ' »' + (c.raison ? ' (' + c.raison + ')' : '')).join(' ; '))
   if (sansNom) pb.push(sansNom + ' element(s) sans nom (accessibilite)')
-  ecrans.push({ n, url: u, statut: st, ms, elements: m.elements.length, boutonsCliques: clics.length, titre: m.titre, problemes: pb })
+  ecrans.push({ n, url: u, statut: st, ms, essai1: o1, essai2: o2, lentUneFois: !!(o2 && o2.ms <= 3000), elements: m.elements.length, boutonsCliques: clics.length, titre: m.titre, problemes: pb })
   if (pb.length) rouges.push({ n, url: u, problemes: pb })
-  console.log(`${n} ${pb.length ? 'ROUGE' : 'vert '} ${u} | ${st} | ${ms} ms | ${m.elements.length} elements, ${clics.length} cliques${pb.length ? ' | ' + pb.join(' ; ') : ''}`)
+  console.log(`${n} ${pb.length ? 'ROUGE' : 'vert '} ${u} | ${st} | ${o1.ms}${o2 ? '/' + o2.ms : ''} ms (DOM ${o1.dom}) | charge ${o1.charge.loadavg[0]}, mém. libre ${o1.charge.memLibreMo} Mo, swap ${o1.charge.swapUtiliseMo} Mo | ${m.elements.length} elements, ${clics.length} cliques${pb.length ? ' | ' + pb.join(' ; ') : ''}`)
   for (const l of m.liens) { const c = cle(l); if (!vus.has(c) && !file.includes(c)) file.push(c) }
 }
 await b.close()

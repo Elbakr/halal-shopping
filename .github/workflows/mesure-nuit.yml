@@ -1,0 +1,53 @@
+# MESURE DE NUIT VUE DE L'EXTÉRIEUR (fiche halal 13/12, bus #9895) — build by Uxlab.ai
+# Chaque nuit, au moment où le robot du serveur passe (04:17 UTC), une machine GitHub ouvre /?lang=fr, /?lang=ar et /
+# trois fois, en LECTURE SEULE, et note : temps jusqu'à la page lisible (DOM), temps jusqu'au réseau calme,
+# requêtes encore en vol au bout de 8 s. Si le robot du serveur voit « lent » et cette mesure non, c'est la machine
+# du robot qui rame, pas le site. Résultat : résumé du travail GitHub + fichier mesure.json en pièce jointe (14 jours).
+name: Mesure de nuit
+on:
+  schedule:
+    - cron: "18 4 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mesure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Outils (Playwright + Chromium)
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.49.1 >/dev/null
+          npx playwright install --with-deps chromium >/dev/null
+      - name: Mesure (3 passages, lecture seule)
+        env: { NODE_PATH: /tmp/pw/node_modules }
+        run: |
+          cat > /tmp/mesure.js <<'JS'
+          const { chromium, devices } = require('playwright')
+          ;(async () => {
+            const b = await chromium.launch(), res = []
+            for (let k = 0; k < 3; k++) {
+              for (const u of ['/?lang=fr', '/?lang=ar', '/']) {
+                const ctx = await b.newContext({ ...devices['Pixel 7'], locale: 'fr-BE' })
+                await ctx.route('**/*', r => ['GET', 'HEAD', 'OPTIONS'].includes(r.request().method()) ? r.continue() : r.abort())
+                const p = await ctx.newPage(), vol = new Map()
+                p.on('request', q => vol.set(q, Date.now())); p.on('requestfinished', q => vol.delete(q)); p.on('requestfailed', q => vol.delete(q))
+                const s0 = Date.now(); let dom = 0, st = 0
+                try { const r = await p.goto('https://halal.shopping' + u, { waitUntil: 'domcontentloaded', timeout: 30000 }); st = r ? r.status() : 0; dom = Date.now() - s0
+                      await p.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {}) } catch (e) {}
+                const ms = Date.now() - s0
+                res.push({ passage: k + 1, url: u, statut: st, dom, ms, enVol: [...vol.entries()].map(([q, t]) => ({ url: q.url().slice(0, 90), depuisMs: Date.now() - t })).slice(0, 5) })
+                await ctx.close()
+              }
+              if (k < 2) await new Promise(r => setTimeout(r, 30000))
+            }
+            await b.close()
+            require('fs').writeFileSync('mesure.json', JSON.stringify({ heure: new Date().toISOString(), res }, null, 1))
+            const lignes = res.map(r => `| ${r.passage} | ${r.url} | ${r.statut} | ${r.dom} | ${r.ms} | ${r.enVol.map(v => v.url + ' (' + v.depuisMs + ' ms)').join(', ')} |`)
+            require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY, ['## Mesure de nuit halal.shopping', '', '| passage | page | statut | DOM ms | réseau calme ms | requêtes encore en vol |', '|---|---|---|---|---|---|', ...lignes, ''].join('\n'))
+            console.log(lignes.join('\n'))
+          })()
+          JS
+          node /tmp/mesure.js
+      - uses: actions/upload-artifact@v4
+        with: { name: mesure-nuit, path: mesure.json, retention-days: 14 }
