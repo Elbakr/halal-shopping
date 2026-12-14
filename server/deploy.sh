@@ -135,7 +135,9 @@ if [ -f server/robot-run ] && ! cmp -s server/robot-run /opt/hs/.robot-run && [ 
   echo "tiers: $(python3 - <<'PY' 2>/dev/null
 import json,time,datetime as d
 L=[]
-for l in open('/opt/hs/etat/releves-tiers.jsonl'):
+try: F=open('/opt/hs/etat/releves-tiers.jsonl').read().splitlines()
+except Exception: F=[]
+for l in F:
   try:
     x=json.loads(l); t=d.datetime.fromisoformat(x['heure'].replace('Z','+00:00')).timestamp()
     if time.time()-t<3*86400: L.append(x)
