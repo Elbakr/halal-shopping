@@ -146,7 +146,7 @@ h2.sec{font-family:var(--f-display);font-weight:800;font-size:clamp(24px,5vw,32p
 .tile img{width:100%;height:100%;object-fit:contain}
 .tile b{font-size:14px;line-height:1.25;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .tile small{font-size:12px;color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.tile .ph .noimg{width:42%;max-width:56px;opacity:.35;color:var(--muted)}
+.tile .ph .noimg{width:42%;max-width:56px;opacity:.35;color:var(--muted)}.tile .ph>*{grid-area:1/1}.tile .ph>img{position:relative;z-index:1}
 .rgrid .tile .ph{position:relative}.rgrid .tile .ph img{position:absolute;inset:0}
 .rgrid .tile .tx{display:flex;flex-direction:column;gap:4px;min-width:0}
 .sechead.rhead{flex-direction:row}
@@ -549,6 +549,14 @@ var TRAPS=["e441","e120","e471","e904"];
 var L="fr", last=null, shelf="candies";
 function $(id){return document.getElementById(id)}
 function img400(u){return String(u||"").replace(/\.(100|200)\.jpg$/,".400.jpg")}
+// Vignettes Open Food Facts : chargement différé, dimensions fixées, abandon après 3 s (le dessin de repli reste visible) ; fiche 9941.
+var NOIMG='<svg class="noimg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6v12M7 6v12M10 6v12M14 6v12M17 6v12M20 6v12"/></svg>';
+function offIMG(u){return '<img loading="lazy" decoding="async" width="400" height="500" data-off src="'+esc(img400(u))+'" alt="">'}
+(function(){var OFF_MS=3000;function ko(i){if(i.dataset.off==="ko")return;i.dataset.off="ko";i.src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";i.style.visibility="hidden"}
+document.addEventListener("error",function(e){var i=e.target;if(i&&i.tagName==="IMG"&&i.hasAttribute("data-off"))ko(i)},true);
+var io=("IntersectionObserver" in window)?new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;var i=e.target;io.unobserve(i);setTimeout(function(){if(!i.complete||!i.naturalWidth)ko(i)},OFF_MS)})},{rootMargin:"200px"}):null;
+function arm(n){if(!io||!n.querySelectorAll)return;(n.matches&&n.matches("img[data-off]")?[n]:[]).concat([].slice.call(n.querySelectorAll("img[data-off]"))).forEach(function(i){if(!i.dataset.offArm){i.dataset.offArm=1;io.observe(i)}})}
+if(io&&"MutationObserver" in window)new MutationObserver(function(ms){ms.forEach(function(m){[].forEach.call(m.addedNodes,arm)})}).observe(document.documentElement,{childList:true,subtree:true});})();
 function imgFull(u){return String(u||"").replace(/\.(100|200|400)\.jpg$/,".full.jpg")}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function t(k){return (T[L]&&T[L][k])||T.fr[k]||""}
@@ -635,7 +643,7 @@ function swipe(el,fn){var x0=null,y0=0;el.addEventListener("touchstart",function
   el.addEventListener("touchend",function(e){if(x0==null)return;var dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;x0=null;if(Math.abs(dx)>70&&Math.abs(dx)>2*Math.abs(dy))fn(dx<0?1:-1)},{passive:true})}
 function showResults(){ if(!RES)return; var out=$("out"),q=RES.q,list=RES.list; out.hidden=false; last=null; curCode=null;
   out.innerHTML='<div class="sechead rhead"><div><h2 class="sec">'+esc(t("res_t").replace("{q}",q))+'</h2><p>'+esc(t("res_l"))+'</p></div><button type="button" class="pna" data-pn="clear" aria-label="'+esc(t("close"))+'">✕</button></div>'+(placeKind(q)?placesBox(q):"")+'<div class="grid rgrid">'+list.map(function(x){
-    return '<button type="button" class="tile" data-code="'+esc(x.code)+'"><span class="ph"><svg class="noimg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6v12M7 6v12M10 6v12M14 6v12M17 6v12M20 6v12"/></svg>'+(x.image_front_small_url?'<img loading="lazy" src="'+esc(img400(x.image_front_small_url))+'" alt="" onerror="this.remove()">':'')+'</span><span class="tx"><b>'+esc(pname(x))+'</b><small>'+esc(brand(x))+'</small></span></button>'}).join("")+'</div>'+(placeKind(q)?"":placesBox(q));
+    return '<button type="button" class="tile" data-code="'+esc(x.code)+'"><span class="ph"><svg class="noimg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6v12M7 6v12M10 6v12M14 6v12M17 6v12M20 6v12"/></svg>'+(x.image_front_small_url?offIMG(x.image_front_small_url):'')+'</span><span class="tx"><b>'+esc(pname(x))+'</b><small>'+esc(brand(x))+'</small></span></button>'}).join("")+'</div>'+(placeKind(q)?"":placesBox(q));
   try{history.replaceState(null,"",location.pathname+location.search)}catch(e){} }
 // bar above a product: back to the results, previous / next result, close
 function prodNav(code){ var i=RES?RES.list.findIndex(function(x){return x.code===code}):-1, n=RES?RES.list.length:0;
@@ -1099,7 +1107,7 @@ function findCity(q){
 var CERTS=null, certSel=null;
 function region(cc){try{return new Intl.DisplayNames([L],{type:"region"}).of(cc)||cc}catch(e){return cc}}
 function certOf(p){ if(!CERTS)return null; var tags=p.labels_tags||[]; for(var i=0;i<CERTS.list.length;i++){var c=CERTS.list[i]; if(c.tags.some(function(x){return tags.indexOf(x)>=0}))return c} return null }
-function tileHTML(x){return '<button type="button" class="tile" data-code="'+esc(x.code)+'"><span class="ph"><img loading="lazy" src="'+esc(img400(x.image_front_small_url))+'" alt=""></span><span class="tag">'+esc(t("s_ok"))+'</span><b>'+esc(pname(x))+'</b><small>'+esc(brand(x))+'</small>'+nsHTML(x.nutriscore_grade)+'</button>'}
+function tileHTML(x){return '<button type="button" class="tile" data-code="'+esc(x.code)+'"><span class="ph">'+NOIMG+(x.image_front_small_url?offIMG(x.image_front_small_url):'')+'</span><span class="tag">'+esc(t("s_ok"))+'</span><b>'+esc(pname(x))+'</b><small>'+esc(brand(x))+'</small>'+nsHTML(x.nutriscore_grade)+'</button>'}
 function renderCerts(){
   if(!CERTS)return; var list=CERTS.list.filter(function(c){return c.count>0}); $("certBox").hidden=!list.length;
   $("certs").innerHTML=list.map(function(c){return '<button type="button" class="certc" data-cert="'+c.id+'" aria-pressed="'+(c.id===certSel)+'"><i>'+c.count+'</i><b>'+esc(c.name)+'</b><span>'+esc(region(c.country))+'</span></button>'}).join("");
@@ -1134,7 +1142,7 @@ function loadShelf(k){
   if(!SHELFDATA)$("grid").innerHTML=new Array(9).join('<div class="skel"></div>');
   shelfData().then(function(j){
     var list=(j.shelves&&j.shelves[k])||[];
-    $("grid").innerHTML=list.length?list.map(function(x){return '<button type="button" class="tile" data-code="'+esc(x.code)+'"><span class="ph"><img loading="lazy" src="'+esc(img400(x.image_front_small_url))+'" alt=""></span><span class="tag">'+esc(t("s_ok"))+'</span><b>'+esc(pname(x))+'</b><small>'+esc(brand(x))+'</small>'+nsHTML(x.nutriscore_grade)+'</button>'}).join(""):'<p class="src">'+esc(t("empty"))+'</p>';
+    $("grid").innerHTML=list.length?list.map(function(x){return '<button type="button" class="tile" data-code="'+esc(x.code)+'"><span class="ph">'+NOIMG+(x.image_front_small_url?offIMG(x.image_front_small_url):'')+'</span><span class="tag">'+esc(t("s_ok"))+'</span><b>'+esc(pname(x))+'</b><small>'+esc(brand(x))+'</small>'+nsHTML(x.nutriscore_grade)+'</button>'}).join(""):'<p class="src">'+esc(t("empty"))+'</p>';
   }).catch(function(){ $("grid").innerHTML='<p class="src">'+esc(t("empty"))+'</p>' });
 }
 

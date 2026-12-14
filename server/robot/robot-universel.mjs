@@ -66,21 +66,29 @@ while (file.length && ecrans.length < +MAXE) {
   p.on('console', onC); p.on('pageerror', onP); p.on('response', onR)
   // Ouverture mesurée en deux temps (page lisible = DOM ; réseau calme), avec la liste des requêtes encore en vol à la fin.
   const ouvrir = async () => {
-    const vol = new Map(); const onQ = q => vol.set(q, Date.now()); const onF = q => vol.delete(q)
+    // Temps « page utile » (fiche 9941) : DOM + dernières réponses de NOTRE domaine (halal.shopping, api.halal.shopping).
+    // Les requêtes tierces encore en vol (CDN d'images Open Food Facts, géocodage…) sont relevées à part, sans rendre l'écran rouge.
+    const NOUS = /^https?:\/\/([a-z0-9-]+\.)*halal\.shopping(\/|:|$)|^https?:\/\/(127\.0\.0\.1|localhost)(:|\/)/
+    let dernierNous = 0
+    const vol = new Map(); const onQ = q => vol.set(q, Date.now()); const onF = q => { vol.delete(q); if (NOUS.test(q.url())) dernierNous = Date.now() }
     p.on('request', onQ); p.on('requestfinished', onF); p.on('requestfailed', onF)
     const s0 = Date.now(); let st = 0, dom = 0
     try { const r = await p.goto(BASE + u, { waitUntil: 'domcontentloaded', timeout: 30000 }); st = r ? r.status() : 0; dom = Date.now() - s0; await p.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {}) }
     catch (e) { err.push('ouverture ' + e.message.slice(0, 80)) }
     const ms = Date.now() - s0
-    const enVol = [...vol.entries()].map(([q, t]) => ({ url: q.url().replace(ORIG, '').slice(0, 90), depuisMs: Date.now() - t })).slice(0, 5)
+    const tous = [...vol.entries()]
+    const nousEnVol = tous.some(([q]) => NOUS.test(q.url()))
+    const utile = nousEnVol ? ms : Math.max(dom, dernierNous ? dernierNous - s0 : 0)
+    const enVol = tous.map(([q, t]) => ({ url: q.url().replace(ORIG, '').slice(0, 90), depuisMs: Date.now() - t })).slice(0, 5)
+    const tiersEnVol = tous.filter(([q]) => !NOUS.test(q.url())).map(([q, t]) => ({ hote: (q.url().match(/^https?:\/\/([^/]+)/) || [])[1] || '?', depuisMs: Date.now() - t }))
     p.off('request', onQ); p.off('requestfinished', onF); p.off('requestfailed', onF)
-    return { st, dom, ms, enVol, charge: charge() }
+    return { st, dom, ms, utile, enVol, tiersEnVol: tiersEnVol.slice(0, 8), charge: charge() }
   }
   const o1 = await ouvrir()
   let st = o1.st, ms = o1.ms
   // Garde-fou « 2 essais lents de suite » : le 1er temps reste enregistré tel quel (o1), rien n'est masqué.
   let o2 = null
-  if (o1.ms > 3000) { o2 = await ouvrir(); st = o2.st || st; ms = o2.ms }
+  if (o1.utile > 3000) { o2 = await ouvrir(); st = o2.st || st; ms = o2.ms }
   const m = await p.evaluate((SEL) => {
     const vis = e => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 4 && r.height > 4 && cs.visibility !== 'hidden' && cs.display !== 'none' }
     const nom = e => (e.getAttribute('aria-label') || e.innerText || e.value || e.getAttribute('title') || e.getAttribute('name') || '').trim().replace(/\s+/g, ' ').slice(0, 60)
@@ -118,16 +126,16 @@ while (file.length && ecrans.length < +MAXE) {
   if (!(st >= 200 && st < 400) && !/introuvable|nexiste|404/.test(u)) pb.push('statut ' + st)
   if (m.largeur > m.fenetre + 2) pb.push('debordement ' + m.largeur + ' > ' + m.fenetre)
   if (m.vide) pb.push('ecran vide')
-  if (o2 && o2.ms > 3000) pb.push('lent ' + o2.ms + ' ms')   // même libellé qu'avant : la tâche du registre garde sa clé ; le 1er essai est dans essai1
+  if (o2 && o2.utile > 3000) pb.push('lent ' + o2.utile + ' ms')   // même libellé qu'avant : la tâche du registre garde sa clé ; le 1er essai est dans essai1
   if (m.imgKO) pb.push('images cassees ' + m.imgKO)
   if (err.length) pb.push('console : ' + [...new Set(err)].slice(0, 2).join(' / '))
   if (req.length) pb.push('requetes en echec : ' + [...new Set(req)].slice(0, 3).join(', '))
   const muets = clics.filter(c => !c.ok)
   if (muets.length) pb.push('boutons en echec : ' + muets.slice(0, 4).map(c => '« ' + c.nom + ' »' + (c.raison ? ' (' + c.raison + ')' : '')).join(' ; '))
   if (sansNom) pb.push(sansNom + ' element(s) sans nom (accessibilite)')
-  ecrans.push({ n, url: u, statut: st, ms, essai1: o1, essai2: o2, lentUneFois: !!(o2 && o2.ms <= 3000), elements: m.elements.length, boutonsCliques: clics.length, titre: m.titre, problemes: pb })
+  ecrans.push({ n, url: u, statut: st, ms, essai1: o1, essai2: o2, lentUneFois: !!(o2 && o2.utile <= 3000), utile: (o2 || o1).utile, tiersLents: (o2 || o1).tiersEnVol, elements: m.elements.length, boutonsCliques: clics.length, titre: m.titre, problemes: pb })
   if (pb.length) rouges.push({ n, url: u, problemes: pb })
-  console.log(`${n} ${pb.length ? 'ROUGE' : 'vert '} ${u} | ${st} | ${o1.ms}${o2 ? '/' + o2.ms : ''} ms (DOM ${o1.dom}) | charge ${o1.charge.loadavg[0]}, mém. libre ${o1.charge.memLibreMo} Mo, swap ${o1.charge.swapUtiliseMo} Mo | ${m.elements.length} elements, ${clics.length} cliques${pb.length ? ' | ' + pb.join(' ; ') : ''}`)
+  console.log(`${n} ${pb.length ? 'ROUGE' : 'vert '} ${u} | ${st} | ${o1.ms}${o2 ? '/' + o2.ms : ''} ms (DOM ${o1.dom}, utile ${(o2 || o1).utile}${(o2 || o1).tiersEnVol.length ? ', tiers en vol : ' + [...new Set((o2 || o1).tiersEnVol.map(x => x.hote))].join(',') : ''}) | charge ${o1.charge.loadavg[0]}, mém. libre ${o1.charge.memLibreMo} Mo, swap ${o1.charge.swapUtiliseMo} Mo | ${m.elements.length} elements, ${clics.length} cliques${pb.length ? ' | ' + pb.join(' ; ') : ''}`)
   for (const l of m.liens) { const c = cle(l); if (!vus.has(c) && !file.includes(c)) file.push(c) }
 }
 await b.close()
