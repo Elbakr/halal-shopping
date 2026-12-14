@@ -22,7 +22,11 @@ const vus = new Set(rouges.map(([k]) => k));
 const gueris = connus.filter(k => !vus.has(k));
 if (serrer && gueris.length) fs.writeFileSync(RC, JSON.stringify(connus.filter(k => vus.has(k)), null, 1) + '\n');
 const total = passages[passages.length - 1].length;
-const v = { verdict: nouveaux.length ? 'ROUGE' : 'VERT', ecrans: total, rouges: rouges.length, nouveaux, connus: connus.filter(k => vus.has(k)), gueris, passages: passages.length, heure: new Date().toISOString() };
+// Relevés tiers (#10426) : hôte -> nombre d'échecs réseau, tous passages confondus ; écrits dans le verdict et, si RELEVES_LOG est donné, ajoutés à ce journal.
+const releves = {}; passages.forEach(pa => pa.forEach(r => Object.entries(r.releves || {}).forEach(([h, n]) => { releves[h] = (releves[h] || 0) + n })));
+const v = { verdict: nouveaux.length ? 'ROUGE' : 'VERT', ecrans: total, rouges: rouges.length, nouveaux, connus: connus.filter(k => vus.has(k)), gueris, passages: passages.length, releves, heure: new Date().toISOString() };
+if (process.env.RELEVES_LOG) try { fs.appendFileSync(process.env.RELEVES_LOG, JSON.stringify({ heure: v.heure, verdict: v.verdict, releves }) + '\n') } catch (e) {}
 fs.writeFileSync(VERDICT, JSON.stringify(v, null, 1));
 console.log(`PORTE ${v.verdict} : ${total} écrans, ${rouges.length} rouge(s) dont ${nouveaux.length} nouveau(x)` + (nouveaux.length ? ' : ' + nouveaux.map(n => n.cle + ' (' + (n.note || '').slice(0, 90) + ')').join(' ; ') : '') + (gueris.length ? ` ; ${gueris.length} guéri(s)` + (serrer ? ' retiré(s) du cliquet' : '') : ''));
+if (Object.keys(releves).length) console.log('RELEVÉS TIERS (pas rouges) : ' + Object.entries(releves).map(([h, n]) => h + ' ×' + n).join(', '));
 process.exit(nouveaux.length ? 1 : 0);

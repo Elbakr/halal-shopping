@@ -12,6 +12,8 @@ MODE=$1; shift
 TZ0=$(dirname "$D")/../tests/zero; [ -d "$TZ0" ] || TZ0=/opt/hs/repo/tests/zero
 mkdir -p /opt/hs/etat; RC=/opt/hs/etat/rouges-connus-serveur.json; [ -f $RC ] || cp /opt/hs/repo/tests/zero/rouges-connus.json $RC 2>/dev/null || echo '[]' > $RC
 chown hsrobot $RC
+# Relevés des services tiers (photon, images Open Food Facts) : comptés à chaque passage de la porte, jamais rouges (#10426).
+export RELEVES_LOG=/opt/hs/etat/releves-tiers.jsonl; touch $RELEVES_LOG; chown hsrobot $RELEVES_LOG
 verdict() { echo "{\"verdict\":\"$1\",\"raison\":\"$2\",\"detail\":$(python3 -c 'import json,sys;print(json.dumps(sys.argv[1][-500:]))' "${3:-}"),\"nouveaux\":[]}" > "$OUT/porte.json"; }
 if [ "$MODE" = avant ]; then
   SRV=$1 SITE_DIR=$2 OUT=$3

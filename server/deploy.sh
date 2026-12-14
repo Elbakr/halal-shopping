@@ -131,6 +131,19 @@ if [ -f server/robot-run ] && ! cmp -s server/robot-run /opt/hs/.robot-run && [ 
   # Contrôle F-REFSPEC (21/11) : le dernier verdict du site publié sur GitHub doit être celui que le serveur a reçu.
   if git cat-file -e refs/remotes/origin/porte:site.json 2>/dev/null && ! git show refs/remotes/origin/porte:site.json | cmp -s - $P/porte/site.json; then echo "porte site: DÉSYNCHRONISÉE (verdict GitHub non reçu)"; else echo "porte site: synchronisée"; fi
   echo "porte essai: $(cat $P/porte-essai.txt 2>/dev/null | cut -c1-300)"
+  # Relevés tiers des 3 derniers jours (#10426) : « ALERTE » si photon apparaît sur plus de la moitié des passages.
+  echo "tiers: $(python3 - <<'PY' 2>/dev/null
+import json,time,datetime as d
+L=[]
+for l in open('/opt/hs/etat/releves-tiers.jsonl'):
+  try:
+    x=json.loads(l); t=d.datetime.fromisoformat(x['heure'].replace('Z','+00:00')).timestamp()
+    if time.time()-t<3*86400: L.append(x)
+  except Exception: pass
+n=len(L); ph=sum(1 for x in L if x.get('releves',{}).get('photon.komoot.io')); im=sum(1 for x in L if x.get('releves',{}).get('images.openfoodfacts.org'))
+print(f"3 j : {n} passage(s), photon en échec sur {ph}, images OFF en échec sur {im}" + (" ALERTE photon > moitié" if n>=3 and ph*2>n else ""))
+PY
+)"
   echo "robot: $(cat $P/robot.txt 2>/dev/null | cut -c1-250)"
   echo "registre: $(python3 -c 'import json;r=json.load(open("'$P/registre.json'"));print(r.get("ouvertes",0),"tâche(s) ouverte(s) sur",len(r["taches"]))' 2>/dev/null || echo vide) — https://api.halal.shopping/_etat/registre.json"
   echo "valeur: $(tail -1 $E/valeur.txt 2>/dev/null | cut -c1-200)"

@@ -11,6 +11,12 @@ const API = (process.env.API || 'https://api.halal.shopping').replace(/\/$/, '')
 const PROD_API = 'https://api.halal.shopping';
 const PROFILES = { 'iphone13': devices['iPhone 13'], 'android': devices['Pixel 7'] };
 const results = [];
+// Relevés tiers (décision cerveau #10426, réversible en supprimant cette ligne de TIERS) : seuls les échecs RÉSEAU vers exactement
+// photon.komoot.io et images.openfoodfacts.org deviennent un relevé compté ; tout autre hôte, toute erreur de script,
+// toute erreur HTTP de nos domaines restent ROUGES. (ERR_FAILED + message CORS = le navigateur n'a rien pu lire : traité comme réseau.)
+const TIERS = /^https:\/\/(photon\.komoot\.io|images\.openfoodfacts\.org)\//;
+const NET = /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_CONNECTION_CLOSED|ERR_CONNECTION_TIMED_OUT|ERR_TIMED_OUT|ERR_NAME_NOT_RESOLVED|ERR_NAME_RESOLUTION_FAILED|ERR_ADDRESS_UNREACHABLE|ERR_FAILED/;
+const hote = u => (String(u).match(/^https?:\/\/([^/]+)/) || [])[1] || '?';
 async function run(pname, dev) {
   const b = await chromium.launch();
   const ctx = await b.newContext({ ...dev, locale: 'fr-BE', geolocation: { latitude: 50.8466, longitude: 4.3528 }, permissions: ['geolocation'] });
@@ -23,19 +29,23 @@ async function run(pname, dev) {
   const p = await ctx.newPage();
   const cdp = await ctx.newCDPSession(p);
   await cdp.send('Network.enable'); await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 750e3 / 8 }); // 4G ralentie
-  let errs = [], fails = [];
-  p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 160)); });
+  let errs = [], fails = [], rel = [];
+  p.on('console', m => { if (m.type() !== 'error') return; const t = m.text(), lu = (m.location() && m.location().url) || '';
+    const cors = t.match(/^Access to fetch at '([^']+)' from origin .* blocked by CORS policy/);
+    if (cors && TIERS.test(cors[1])) return rel.push(hote(cors[1]));
+    if (/^Failed to load resource: net::/.test(t) && NET.test(t) && TIERS.test(lu)) return rel.push(hote(lu));
+    errs.push(t.slice(0, 160)); });
   p.on('pageerror', e => errs.push('pageerror: ' + e.message.slice(0, 160)));
-  p.on('requestfailed', r => { const f = r.failure() && r.failure().errorText || ''; if (!/ERR_ABORTED/.test(f) || !/api\.halal\.shopping/.test(r.url())) fails.push((f + ' ' + r.url()).slice(0, 160)); });
+  p.on('requestfailed', r => { const f = r.failure() && r.failure().errorText || ''; if (TIERS.test(r.url()) && NET.test(f)) return rel.push(hote(r.url())); if (!/ERR_ABORTED/.test(f) || !/api\.halal\.shopping/.test(r.url())) fails.push((f + ' ' + r.url()).slice(0, 160)); });
   p.on('response', r => { if (r.status() >= 400 && !/favicon/.test(r.url())) fails.push(r.status() + ' ' + r.url().slice(0, 140)); });
   async function screen(name, fn) {
-    errs = []; fails = []; const t0 = Date.now(); let ok = true, note = '';
+    errs = []; fails = []; rel = []; const t0 = Date.now(); let ok = true, note = '';
     try { note = (await fn()) || ''; } catch (e) { ok = false; note = 'ÉCHEC : ' + e.message.split('\n')[0].slice(0, 200); }
     const ms = Date.now() - t0; const shot = path.join(OUT, pname + '-' + name.replace(/[^a-z0-9]+/gi, '_') + '.png');
     try { await p.screenshot({ path: shot }); } catch (e) {}
     const fl = fails.filter(f => !/google-analytics|doubleclick|ytimg.*\/vi_webp|googlevideo|youtube\.com\/(api|generate_204|ptracking)|play\.google|jnn-pa/.test(f));
     const er = errs.filter(e => !/youtube|ytimg|doubleclick|Failed to load resource: the server responded with a status of 4\d\d \(\)/.test(e));
-    results.push({ profil: pname, ecran: name, vert: ok && !er.length, ms, note, erreurs: er.slice(0, 5), echecs: fl.slice(0, 5), capture: path.basename(shot) });
+    results.push({ profil: pname, ecran: name, vert: ok && !er.length, ms, note, erreurs: er.slice(0, 5), echecs: fl.slice(0, 5), releves: rel.reduce((o, h) => (o[h] = (o[h] || 0) + 1, o), {}), capture: path.basename(shot) });
   }
   const count = () => p.evaluate(() => [...document.querySelectorAll('button,a,input,select,textarea')].filter(e => e.offsetParent !== null).length);
   // 1. Accueil
