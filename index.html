@@ -929,10 +929,16 @@ function flagMedia(id){ fetch(HSAPI+"/api/collections/media_flags/records",{meth
     .then(function(r){ if(r.ok||r.status===400){toast(t("thanks"));if(r.ok)MFLAG[id]=(MFLAG[id]||0)+(ME&&ME.w||1);if(CUR)renderPage()} }).catch(function(){toast(t("sendFail"))}) }
 function routeURL(p){return "https://www.google.com/maps/dir/?api=1&destination="+p.lat+","+p.lon}
 // a street for a venue that has none on the map: nearest address, shown with "≈", fetched once and kept
-var revBusy={};
-function reverse(p,cb){ if(p.addr||p.ap||near(p)||revBusy[p.id])return; revBusy[p.id]=1;
-  fetch("https://photon.komoot.io/reverse?lat="+p.lat+"&lon="+p.lon).then(function(r){return r.json()}).then(function(j){var f=j.features&&j.features[0],q=f&&f.properties; if(!q)return; var s=q.street||(q.type==="street"?q.name:""); if(!s)return;
-    try{var c=JSON.parse(store("hs_rev")||"{}");var k=Object.keys(c);if(k.length>400)c={};c[p.id]=s;store("hs_rev",JSON.stringify(c))}catch(e){} if(!p.city)p.city=q.city||q.town||q.village||q.county||""; if(!p.zip&&q.postcode)p.zip=q.postcode; if(cb)cb()}).catch(function(){}) }
+var revBusy={}, revQ=[], revRun=0, revKO=0;
+// Géocodage inverse (photon) économe : 1 seul appel par position (arrondie à ~10 m), mémorisé, y compris quand photon ne trouve rien ;
+// appels en file un par un, espacés de 400 ms ; après 2 échecs réseau, plus d'appel pendant cette visite (fiche halal 14/12, bus #10426).
+function revKey(p){return (+p.lat).toFixed(4)+","+(+p.lon).toFixed(4)}
+function revMiss(k,set){try{var c=JSON.parse(store("hs_rev0")||"{}");if(set){if(Object.keys(c).length>400)c={};c[k]=Date.now();store("hs_rev0",JSON.stringify(c));return}return c[k]&&Date.now()-c[k]<7*864e5}catch(e){return false}}
+function reverse(p,cb){ if(p.addr||p.ap||near(p)||revBusy[p.id]||revKO>=2||revMiss(revKey(p)))return; revBusy[p.id]=1; revQ.push([p,cb]); revNext() }
+function revNext(){ if(revRun||!revQ.length||revKO>=2)return; revRun=1; var it=revQ.shift(),p=it[0],cb=it[1],k=revKey(p);
+  fetch("https://photon.komoot.io/reverse?lat="+p.lat+"&lon="+p.lon).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){var f=j.features&&j.features[0],q=f&&f.properties; var s=q&&(q.street||(q.type==="street"?q.name:"")); if(!s){revMiss(k,1);return}
+    try{var c=JSON.parse(store("hs_rev")||"{}");var n=Object.keys(c);if(n.length>400)c={};c[p.id]=s;store("hs_rev",JSON.stringify(c))}catch(e){} if(!p.city)p.city=q.city||q.town||q.village||q.county||""; if(!p.zip&&q.postcode)p.zip=q.postcode; if(cb)cb()})
+  .catch(function(){revKO++}).then(function(){setTimeout(function(){revRun=0;revNext()},400)}) }
 var DAYS=["Mo","Tu","We","Th","Fr","Sa","Su"];
 function hoursHTML(h){ if(!h)return ""; var names={}; try{DAYS.forEach(function(d,i){names[d]=new Intl.DateTimeFormat(L,{weekday:"short"}).format(new Date(Date.UTC(2024,0,1+i)))})}catch(e){}
   return h.split(";").map(function(x){x=x.trim();if(!x)return "";return '<div>'+esc(x.replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su)\b/g,function(m){return names[m]||m}).replace(/-/g,"–"))+'</div>'}).join("") }
